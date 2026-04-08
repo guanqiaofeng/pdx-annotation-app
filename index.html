@@ -46,7 +46,7 @@
                     <div class="progress mb-1" style="height: 10px;">
                         <div class="progress-bar" :style="{width: progress + '%'}"></div>
                     </div>
-                    <small>Page {{ currentPage + 1 }} / {{ totalPages }} ({{ totalRated }} / 1200 rated)</small>
+                    <small>Page {{ currentPage + 1 }} / {{ totalPages }} ({{ totalRated }} / 1300 rated)</small>
                 </div>
                 <div class="col-md-4 text-end">
                     <button class="btn btn-outline-primary btn-sm me-2" @click="prevPage" :disabled="currentPage === 0">Previous</button>
@@ -101,7 +101,7 @@ createApp({
         const images = ref([]);
         const ratings = ref(JSON.parse(localStorage.getItem('pdx_ratings')) || {});
         const currentPage = ref(0);
-        const pageSize = 12;
+        const pageSize = 16;
 
         // NEW: Define the map for your Slide images
         const categoryMap = [
@@ -138,7 +138,7 @@ createApp({
         });
 
         const totalRated = computed(() => Object.keys(ratings.value).length);
-        const progress = computed(() => (totalRated.value / 1200) * 100);
+        const progress = computed(() => (totalRated.value / 1300) * 100);
 
         watch(ratings, (newVal) => {
             localStorage.setItem('pdx_ratings', JSON.stringify(newVal));
