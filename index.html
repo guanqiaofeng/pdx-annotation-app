@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDX Drug Response Annotation</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        body { background-color: #f8f9fa; }
+        .image-card { border: 2px solid transparent; transition: 0.3s; padding: 10px; background: white; border-radius: 8px; }
+        .image-card.selected { border-color: #018571; background-color: #e6f3f1; }
+        .pdx-img { width: 100%; height: auto; border-radius: 4px; }
+        .sticky-header { position: sticky; top: 0; z-index: 1000; background: white; border-bottom: 1px solid #ddd; padding: 10px 0; }
+        .progress-bar { background-color: #018571; }
+        
+        /* New Styles for Image Buttons */
+        .category-icon-wrapper {
+            border: 2px solid transparent;
+            padding: 2px;
+            border-radius: 6px;
+            transition: transform 0.1s ease;
+        }
+        .category-icon-wrapper:hover {
+            transform: scale(1.1);
+            background: #fff;
+        }
+        .active-cat {
+            border-color: #018571;
+            background: #fff;
+            box-shadow: 0 0 5px rgba(1, 133, 113, 0.5);
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="container-fluid">
+    <div class="sticky-header mb-4">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-4">
+                    <h4>PDX Expert Rating</h4>
+                    <small class="text-muted">Expert: {{ expertName || 'Not Set' }}</small>
+                </div>
+                <div class="col-md-4 text-center">
+                    <div class="progress mb-1" style="height: 10px;">
+                        <div class="progress-bar" :style="{width: progress + '%'}"></div>
+                    </div>
+                    <small>Page {{ currentPage + 1 }} / {{ totalPages }} ({{ totalRated }} / 1200 rated)</small>
+                </div>
+                <div class="col-md-4 text-end">
+                    <button class="btn btn-outline-primary btn-sm me-2" @click="prevPage" :disabled="currentPage === 0">Previous</button>
+                    <button class="btn btn-outline-primary btn-sm me-2" @click="nextPage" :disabled="currentPage === totalPages - 1">Next</button>
+                    <button class="btn btn-success btn-sm" @click="downloadResults">Export Data</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div v-if="!expertName" class="alert alert-warning">
+            Please enter your name to start: 
+            <input v-model="expertNameInput" type="text" placeholder="Your Name">
+            <button @click="expertName = expertNameInput" class="btn btn-primary btn-sm">Start</button>
+        </div>
+
+        <div v-else class="row row-cols-1 row-cols-md-4 g-4">
+            <div v-for="img in paginatedImages" :key="img.figure_id" class="col">
+                <div class="image-card shadow-sm" :class="{ 'selected': ratings[img.figure_id] }">
+                    <h6 class="text-truncate" :title="img.batch_id">{{ img.batch_id }}</h6>
+                    <img :src="'images/' + img.image_file" class="pdx-img mb-3" :alt="img.batch_id">
+                    
+                    <div class="d-flex justify-content-between align-items-center bg-light p-2 rounded">
+                        <div v-for="cat in categoryMap" :key="cat.id" class="text-center">
+                            <div 
+                                @click="ratings[img.figure_id] = cat.id"
+                                class="category-icon-wrapper"
+                                :class="{ 'active-cat': ratings[img.figure_id] === cat.id }"
+                            >
+                                <img :src="'supplement/cat_label/' + cat.img" 
+                                        :alt="cat.label" 
+                                        class="img-fluid rounded"
+                                        style="width: 45px; cursor: pointer;">
+                                <div class="small fw-bold" style="font-size: 0.65rem;">{{ cat.label }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const { createApp, ref, computed, onMounted, watch } = Vue;
+
+createApp({
+    setup() {
+        const expertName = ref(localStorage.getItem('pdx_expert_name') || '');
+        const expertNameInput = ref('');
+        const images = ref([]);
+        const ratings = ref(JSON.parse(localStorage.getItem('pdx_ratings')) || {});
+        const currentPage = ref(0);
+        const pageSize = 12;
+
+        // NEW: Define the map for your Slide images
+        const categoryMap = [
+            { id: 'cat1', img: 'Slide1.jpeg', label: '' },
+            { id: 'cat2', img: 'Slide2.jpeg', label: '' },
+            { id: 'cat3', img: 'Slide3.jpeg', label: '' },
+            { id: 'cat4', img: 'Slide4.jpeg', label: '' },
+            { id: 'cat5', img: 'Slide5.jpeg', label: '' }
+        ];
+
+        onMounted(async () => {
+            try {
+                const response = await fetch('manifest.csv');
+                const text = await response.text();
+                const re = /,(?=(?:(?:[^"]*"){2})*[^"]*$)/;
+                const rows = text.split('\n').filter(r => r.trim() !== '');
+                
+                images.value = rows.slice(1).map(row => {
+                    const cols = row.split(re).map(c => c.replace(/^"|"$/g, '').trim());
+                    return {
+                        figure_id:  cols[0],
+                        batch_id:   cols[1],
+                        image_file: cols[17]
+                    };
+                });
+            } catch (e) { console.error("Error loading manifest:", e); }
+        });
+
+        const totalPages = computed(() => Math.ceil(images.value.length / pageSize));
+        
+        // FIXED: Corrected the slice logic
+        const paginatedImages = computed(() => {
+            return images.value.slice(currentPage.value * pageSize, (currentPage.value + 1) * pageSize);
+        });
+
+        const totalRated = computed(() => Object.keys(ratings.value).length);
+        const progress = computed(() => (totalRated.value / 1200) * 100);
+
+        watch(ratings, (newVal) => {
+            localStorage.setItem('pdx_ratings', JSON.stringify(newVal));
+        }, { deep: true });
+
+        watch(expertName, (newVal) => {
+            localStorage.setItem('pdx_expert_name', newVal);
+        });
+
+        const nextPage = () => { if (currentPage.value < totalPages.value - 1) currentPage.value++; window.scrollTo(0,0); };
+        const prevPage = () => { if (currentPage.value > 0) currentPage.value--; window.scrollTo(0,0); };
+
+        const downloadResults = () => {
+            const data = { expert: expertName.value, timestamp: new Date().toISOString(), ratings: ratings.value };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `pdx_results_${expertName.value}.json`;
+            a.click();
+        };
+
+        return { 
+            expertName, expertNameInput, images, ratings, currentPage, 
+            totalPages, paginatedImages, totalRated, progress,
+            categoryMap, nextPage, prevPage, downloadResults 
+        };
+    }
+}).mount('#app');
+</script>
+</body>
+</html>
